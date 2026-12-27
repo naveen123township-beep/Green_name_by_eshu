@@ -122,6 +122,7 @@ def ensure_schema(db: sqlite3.Connection, stamp: Optional[str] = None) -> sqlite
             points INTEGER NOT NULL DEFAULT 0,
             likes_sent INTEGER NOT NULL DEFAULT 0,
             started_at TEXT,
+            started_epoch REAL,
             stopped_at TEXT,
             error TEXT,
             created_at TEXT
@@ -140,6 +141,7 @@ def ensure_schema(db: sqlite3.Connection, stamp: Optional[str] = None) -> sqlite
     _add_column_if_missing(db, "match_runs", "concurrency", "INTEGER NOT NULL DEFAULT 1")
     _add_column_if_missing(db, "match_runs", "likes_sent", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(db, "match_runs", "started_at", "TEXT")
+    _add_column_if_missing(db, "match_runs", "started_epoch", "REAL")
     _add_column_if_missing(db, "match_runs", "stopped_at", "TEXT")
     _add_column_if_missing(db, "match_runs", "error", "TEXT")
     _add_column_if_missing(db, "match_runs", "created_at", "TEXT")
