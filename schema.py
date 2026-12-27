@@ -38,6 +38,36 @@ def _add_column_if_missing(db: sqlite3.Connection, table: str, column: str, defi
         db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
+def deduplicate_accounts(db: sqlite3.Connection, user_id: Optional[int] = None) -> int:
+    if user_id is None:
+        cur = db.execute(
+            """
+            DELETE FROM bot_accounts
+            WHERE id NOT IN (
+                SELECT MIN(id)
+                FROM bot_accounts
+                GROUP BY user_id, uid
+            )
+            """
+        )
+    else:
+        cur = db.execute(
+            """
+            DELETE FROM bot_accounts
+            WHERE user_id = ?
+              AND id NOT IN (
+                  SELECT MIN(id)
+                  FROM bot_accounts
+                  WHERE user_id = ?
+                  GROUP BY uid
+              )
+            """,
+            (user_id, user_id),
+        )
+    db.commit()
+    return cur.rowcount or 0
+
+
 def ensure_schema(db: sqlite3.Connection, stamp: Optional[str] = None) -> sqlite3.Connection:
     ts = stamp or time.strftime("%Y-%m-%d %H:%M:%S")
     db.executescript(
@@ -62,6 +92,7 @@ def ensure_schema(db: sqlite3.Connection, stamp: Optional[str] = None) -> sqlite
             uid TEXT NOT NULL,
             password TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'idle',
+            matches_joined INTEGER NOT NULL DEFAULT 0,
             fail_streak INTEGER NOT NULL DEFAULT 0,
             last_error TEXT,
             created_at TEXT NOT NULL,
@@ -89,6 +120,7 @@ def ensure_schema(db: sqlite3.Connection, stamp: Optional[str] = None) -> sqlite
             joined INTEGER NOT NULL DEFAULT 0,
             total_bots INTEGER NOT NULL DEFAULT 0,
             points INTEGER NOT NULL DEFAULT 0,
+            likes_sent INTEGER NOT NULL DEFAULT 0,
             started_at TEXT,
             stopped_at TEXT,
             error TEXT,
@@ -97,7 +129,7 @@ def ensure_schema(db: sqlite3.Connection, stamp: Optional[str] = None) -> sqlite
         """
     )
 
-    # Safe upgrades if an older DB file already exists
+    _add_column_if_missing(db, "bot_accounts", "matches_joined", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(db, "bot_accounts", "fail_streak", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(db, "bot_accounts", "last_error", "TEXT")
     _add_column_if_missing(db, "match_runs", "map_code", "TEXT NOT NULL DEFAULT ''")
@@ -106,6 +138,7 @@ def ensure_schema(db: sqlite3.Connection, stamp: Optional[str] = None) -> sqlite
     _add_column_if_missing(db, "match_runs", "delay", "REAL NOT NULL DEFAULT 3")
     _add_column_if_missing(db, "match_runs", "rounds", "INTEGER NOT NULL DEFAULT 1")
     _add_column_if_missing(db, "match_runs", "concurrency", "INTEGER NOT NULL DEFAULT 1")
+    _add_column_if_missing(db, "match_runs", "likes_sent", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(db, "match_runs", "started_at", "TEXT")
     _add_column_if_missing(db, "match_runs", "stopped_at", "TEXT")
     _add_column_if_missing(db, "match_runs", "error", "TEXT")
@@ -118,6 +151,7 @@ def ensure_schema(db: sqlite3.Connection, stamp: Optional[str] = None) -> sqlite
         "UPDATE match_runs SET created_at = COALESCE(created_at, started_at, ?)",
         (ts,),
     )
+    deduplicate_accounts(db)
     db.commit()
     return db
 
